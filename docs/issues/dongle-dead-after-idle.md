@@ -37,3 +37,11 @@ Not yet shown on the PC: installing needs root. Steps for the player:
    button pairs it.
 5. Disconnecting one controller without root: `echo 1 > /sys/bus/usb/drivers/xone-dongle/*/gip*/power_off` turns
    that controller off.
+
+Shown on the PC 2026-12-15 after `setup.sh install` (0.5.8-45-gdc21c34) and a replug: 3-2:1.0 bound
+to `xone-dongle`, a controller connected (`gip0`), and `echo 1 > gip0/power_off` as the user
+turned it off (`active_clients` 0), so the udev rule works. The dongle's `power/control` is `on`
+and its `runtime_status` `active`: the maintained driver sets `.supports_autosuspend = false`
+(`transport/dongle.c`), so the runtime suspend that left the dongle dead never runs. The failure
+is avoided by not suspending, not by a resume that now works; a dongle under the old driver's
+autosuspend would still fail the same way.
