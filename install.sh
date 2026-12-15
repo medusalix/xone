@@ -55,6 +55,9 @@ fi
 if dkms install -m xone -v "$version" --force; then
     # The blacklist should be placed in /usr/local/lib/modprobe.d for kmod 29+
     install -D -m 644 install/modprobe.conf /etc/modprobe.d/xone-blacklist.conf
+    install -D -m 644 install/udev.rules /etc/udev/rules.d/70-xone.rules
+    rm -f /etc/udev/rules.d/99-xone-pairing.rules
+    udevadm control --reload-rules
 
     # Avoid conflicts between xpad and xone
     if lsmod | grep -q '^xpad'; then

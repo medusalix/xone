@@ -1,0 +1,3 @@
+# Xbox wireless dongle and controllers: the signed-in user pairs and powers controllers off without root.
+ACTION=="add|bind", SUBSYSTEM=="usb", DRIVER=="xone-dongle", RUN+="/bin/chmod 0666 /sys%p/pairing /sys%p/poweroff"
+ACTION=="add", SUBSYSTEM=="xone-gip", TEST=="power_off", RUN+="/bin/chmod 0222 /sys%p/power_off"
