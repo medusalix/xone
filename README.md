@@ -250,6 +250,27 @@ sudo tee /sys/bus/usb/drivers/xone-dongle/*/poweroff <<< 1
 sudo tee /sys/bus/usb/drivers/xone-dongle/*/poweroff <<< -1
 ```
 
+### For programs: pairing and disconnecting without root
+
+`install.sh` installs `/etc/udev/rules.d/70-xone.rules`, which lets any local user write these attributes, so a
+program running as the signed-in user (such as openSU) needs no root:
+
+| Attribute | Read | Write |
+| --- | --- | --- |
+| `/sys/bus/usb/drivers/xone-dongle/<intf>/pairing` | `1` while the dongle is pairing, else `0` | `1` starts pairing (it ends by itself after 60 s or when a controller joins), `0` stops it |
+| `/sys/bus/usb/drivers/xone-dongle/<intf>/active_clients` | `Active clients: N`, then the 16 slots `[00]`..`[15]`, a `*` after each one in use | - |
+| `/sys/bus/usb/drivers/xone-dongle/<intf>/poweroff` | usage text | a slot index `0`..`15` powers off that controller, `-1` powers off all |
+| `/sys/bus/xone-gip/devices/gip<N>/power_off` | - | `1` powers off the controller on that adapter |
+
+A connected controller is the adapter `gip<N>` under the dongle's interface
+(`/sys/bus/usb/drivers/xone-dongle/<intf>/gip<N>`), with its input devices below it
+(`gip<N>/gip<N>.0/input/input*`). To disconnect a particular controller, go from its input device (`/dev/input/event*`
+→ `/sys/class/input/event*/device`) up to its `gip<N>` and write `1` to `power_off`. A dongle with no `gip<N>` has
+no controller connected. The `gip` number is not the `poweroff` slot index.
+
+The `Xbox Pairing` desktop shortcut (`pairing/setup-pairing-tool.sh` installs it with `xone-pair`) writes `1` to
+`pairing`.
+
 ### Disable rumble/vibration ###
 
 You can globally disable rumble/vibration with module parameter `disable_rumble` `0|1`. Default is `0`.
