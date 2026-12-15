@@ -22,12 +22,13 @@ Dropped: an uncommitted change of 2026-12-10 in `transport/dongle.c` that queued
 failures resume never ran, and the maintained resume and `reset_resume` paths replace the code it changed.
 
 The maintained driver asks for its firmware as `xone_dongle_<product>.bin` (this fork used
-`xow_dongle_<product>.bin`), so installing it also runs `install/firmware.sh`.
+`xow_dongle_<product>.bin`), so installing it also runs `install/firmware.sh` (which now takes `cabextract` where `bsdtar` is missing, as on
+the PC).
 
 Not yet shown on the PC: installing needs root. Steps for the player:
 
-1. In a terminal: `git -C ~/repo/xone switch maintained-rebase && sudo sh -c 'cd /home/bhamil/repo/xone && ./install.sh && install/firmware.sh --skip-disclaimer && cd pairing && ./setup-pairing-tool.sh'`,
-   then restart the PC.
+1. `ssh -t <pc> 'sudo /home/bhamil/repo/xone/setup.sh install'` (the checkout is on `maintained-rebase`); no
+   restart needed.
 2. Turn a paired controller on (hold the Xbox button): it connects, and
    `cat /sys/bus/usb/drivers/xone-dongle/*/active_clients` shows one `*`.
 3. Turn it off (hold the Xbox button about 6 s), leave the PC alone for at least 5 minutes, turn it on again: it

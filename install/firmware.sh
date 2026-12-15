@@ -12,8 +12,12 @@ if ! [ -x "$(command -v curl)" ]; then
     exit 1
 fi
 
-if ! [ -x "$(command -v bsdtar)" ]; then
-    echo 'This script requires bsdtar!' >&2
+if [ -x "$(command -v bsdtar)" ]; then
+    extract() { bsdtar -xf "$1" "$2" > /dev/null 2>&1; }
+elif [ -x "$(command -v cabextract)" ]; then
+    extract() { cabextract -q -F "$2" "$1" > /dev/null 2>&1; }
+else
+    echo 'This script requires bsdtar or cabextract!' >&2
     exit 1
 fi
 
@@ -53,7 +57,7 @@ function download_firmware() {
 
     echo -n "Downloading $firmware_name..."
     curl -s -L -o driver.cab "$2"
-    bsdtar -xf driver.cab "$3" > /dev/null 2>&1
+    extract driver.cab "$3"
 
     echo -n " Checking sha256..."
     echo "$4" "$3" | sha256sum -c --quiet

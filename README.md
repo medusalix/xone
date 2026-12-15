@@ -120,6 +120,10 @@ make clean
 
 ### Guide
 
+In one step, with no prompts besides sudo's (also over `ssh -t`): `sudo ./setup.sh install` builds as you, then
+installs the driver, firmware, udev rule and Xbox Pairing shortcut and loads the driver (`./setup.sh --help`).
+The steps it takes, by hand:
+
 1. Unplug your Xbox devices.
 
 2. Clone the repository:
