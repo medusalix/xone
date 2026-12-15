@@ -22,7 +22,38 @@ static void gip_adapter_release(struct device *dev)
 	kfree(to_gip_adapter(dev));
 }
 
+/* writing 1 powers off the controller on this adapter */
+static ssize_t power_off_store(struct device *dev,
+			       struct device_attribute *attr,
+			       const char *buf, size_t count)
+{
+	bool off;
+	int err;
+
+	err = kstrtobool(buf, &off);
+	if (err)
+		return err;
+
+	if (!off)
+		return -EINVAL;
+
+	err = gip_power_off_adapter(to_gip_adapter(dev));
+	if (err)
+		return err;
+
+	return count;
+}
+
+static DEVICE_ATTR_WO(power_off);
+
+static struct attribute *gip_adapter_attrs[] = {
+	&dev_attr_power_off.attr,
+	NULL,
+};
+ATTRIBUTE_GROUPS(gip_adapter);
+
 static struct device_type gip_adapter_type = {
+	.groups = gip_adapter_groups,
 	.release = gip_adapter_release,
 };
 
