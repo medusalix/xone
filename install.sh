@@ -36,6 +36,8 @@ if [ -n "$(dkms status xone)" ]; then
 fi
 
 echo "Installing xone $version..."
+# mt76x2u lists the dongles too: blacklisted before the build, or a uevent meanwhile hands it the dongle.
+install -D -m 644 install/modprobe.conf /etc/modprobe.d/xone-blacklist.conf
 cp -r . "$source"
 find "$source" -type f \( -name dkms.conf -o -name '*.c' \) -exec sed -i "s/#VERSION#/$version/" {} +
 
@@ -53,8 +55,6 @@ if [ "${1:-}" == --debug ]; then
 fi
 
 if dkms install -m xone -v "$version" --force; then
-    # The blacklist should be placed in /usr/local/lib/modprobe.d for kmod 29+
-    install -D -m 644 install/modprobe.conf /etc/modprobe.d/xone-blacklist.conf
     install -D -m 644 install/udev.rules /etc/udev/rules.d/70-xone.rules
     rm -f /etc/udev/rules.d/99-xone-pairing.rules
     udevadm control --reload-rules

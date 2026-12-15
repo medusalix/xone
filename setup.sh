@@ -53,7 +53,27 @@ rmdir "$work"
 modprobe xone_dongle
 udevadm settle
 
+# A dongle plugged in before the install sits unbound, or with mt76x2u, whose ID table lists it too.
+for interface in /sys/bus/usb/devices/*:*; do
+    if ! modprobe --resolve-alias "$(cat "$interface/modalias")" | grep -qx xone_dongle; then
+        continue
+    fi
+    name=${interface##*/}
+    if [ -e "$interface/driver" ]; then
+        [ "$(basename "$(readlink -f "$interface/driver")")" = xone-dongle ] && continue
+        echo "$name" > "$interface/driver/unbind"
+    fi
+    echo "$name" > /sys/bus/usb/drivers/xone-dongle/bind
+done
+
 echo
-echo "xone is installed and loaded:"
-ls -l /sys/bus/usb/drivers/xone-dongle/*/pairing /sys/bus/usb/drivers/xone-dongle/*/poweroff 2>/dev/null \
-    || echo "  (no dongle plugged in)"
+echo "xone is installed and loaded."
+dongles=0
+for interface in /sys/bus/usb/drivers/xone-dongle/*:*; do
+    [ -e "$interface" ] || continue
+    device=$(readlink -f "$interface/..")
+    echo "  dongle $(cat "$device/idVendor"):$(cat "$device/idProduct") at ${interface##*/}"
+    ls -l "$interface/pairing" "$interface/poweroff" | sed 's/^/    /'
+    dongles=$((dongles + 1))
+done
+[ "$dongles" -gt 0 ] || echo "  (no dongle plugged in)"
