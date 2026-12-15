@@ -1,20 +1,24 @@
-# Dongle listed but dead after a long idle
+# Dongle listed but dead after idle or system sleep
 
-Reported 2026-12-15, Fedora PC (openSU issue 298): after the PC was left for an hour or so, the dongle was still
-listed but no controller worked until it was replugged.
+Reported 2026-12-15, Fedora PC (openSU issue 298): after the PC slept, the dongle was still listed but no
+controller worked until it was replugged. It could not be made to happen reliably.
 
-Cause, from the PC's journal (boots of 2026-12-06 and 2026-12-12): not system sleep, which this PC almost never
-enters, but the dongle's own USB autosuspend. This fork, based on medusalix/xone, suspends the radio 60 s after the
-last controller leaves (`xone_mt76_suspend_radio: suspended`) and counts on wake-on-wireless to resume it when a
-controller turns on. In the failures the next dongle event after the suspend is the replug, with no
-`xone_mt76_resume_radio: resumed` before it: the wake never came, so `xone_dongle_resume` never ran.
+Causes, from the PC's journal. Two cases end with a dongle that only a replug brings back:
 
-Fix: this fork moves onto dlundqvist/xone, the maintained xone (branch `maintained-rebase`), which:
-- turns USB autosuspend off for the dongle (b165dbc "Disable autosuspend of the dongle", 295a992), which removes this
-  failure;
+- Idle autosuspend (boot -4): the radio suspended at 20:09 (`xone_mt76_suspend_radio: suspended`), and the next
+  dongle event is the replug at 21:17, with no `xone_mt76_resume_radio: resumed` before it. This fork, then based on
+  medusalix/xone, suspended the radio 60 s after the last controller left and counted on wake-on-wireless to resume
+  it; the wake never came, so `xone_dongle_resume` never ran.
+- System sleep (boot -2 to -1): PM suspend began on 2026-12-12 at 01:56:52, and the next dongle event is the replug at
+  11:38. This is the player's case.
+
+Fix: this fork moves onto dlundqvist/xone, the maintained xone (now `master`), which:
+- turns USB autosuspend off for the dongle (b165dbc "Disable autosuspend of the dongle", 295a992), which removes the
+  idle case by never suspending, not by a resume that now works;
 - restores normal traffic routing after wake-on-wireless (#185) and reinitialises in a `reset_resume` handler (#184),
   for the same "solid light, dead until replug" after system sleep on the same dongle (`045e:02e6`, its issues #156,
-  #162);
+  #162). This is the fix named for the sleep case. It is not proven on the PC yet: the player will sleep and wake
+  it over the coming days and report;
 - stops a firmware load that a suspend interrupts (#244).
 
 Dropped: an uncommitted change of 2026-12-10 in `transport/dongle.c` that queued a USB reset when
