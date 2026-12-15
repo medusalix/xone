@@ -45,3 +45,7 @@ and its `runtime_status` `active`: the maintained driver sets `.supports_autosus
 (`transport/dongle.c`), so the runtime suspend that left the dongle dead never runs. The failure
 is avoided by not suspending, not by a resume that now works; a dongle under the old driver's
 autosuspend would still fail the same way.
+
+Still open on the PC: pairing from the Xbox Pairing shortcut (the dongle's LED blinking, a
+controller paired by its pair button) and a controller reconnecting after the PC has been idle
+for 5 minutes.
