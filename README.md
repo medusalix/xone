@@ -43,7 +43,7 @@ Always update your Xbox devices to the latest firmware version!
 - [x] Battery reporting (`UPower` integration)
 - [x] LED control (using `/sys/class/leds`)
 - [x] Audio capture/playback (through `ALSA`)
-- [x] Power management (suspend/resume and remote/wireless wakeup)
+- [x] Power management (suspend/resume; waking the PC with a controller is opt-in through the dongle's `power/wakeup`)
 
 ## Supported devices
 

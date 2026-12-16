@@ -1507,8 +1507,6 @@ static void xone_dongle_fw_load(struct work_struct *work)
 
 	dongle->fw_state = XONE_DONGLE_FW_STATE_READY;
 
-	device_wakeup_enable(&dongle->mt.udev->dev);
-
 	/*
 	 * xone_mt76_init_radio() ends with xone_mt76_set_pairing(false),
 	 * which sets the beacon pair flag to 0 and a more restrictive RX
@@ -1746,7 +1744,9 @@ static int xone_dongle_suspend(struct usb_interface *intf, pm_message_t message)
 	cancel_delayed_work_sync(&dongle->pairing_work);
 	cancel_delayed_work_sync(&dongle->pairing_scan_work);
 
-	return xone_mt76_suspend_radio(&dongle->mt);
+	/* set by the USB core before this call: wake-on-wireless follows it */
+	return xone_mt76_suspend_radio(&dongle->mt,
+				       dongle->mt.udev->do_remote_wakeup);
 }
 
 static int xone_dongle_resume(struct usb_interface *intf)

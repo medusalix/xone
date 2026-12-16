@@ -1198,13 +1198,19 @@ int xone_mt76_init_radio(struct xone_mt76 *mt)
 	return err;
 }
 
-int xone_mt76_suspend_radio(struct xone_mt76 *mt)
+int xone_mt76_suspend_radio(struct xone_mt76 *mt, bool wake)
 {
 	int err;
 
 	xone_mt76_write_register(mt, MT_MAC_SYS_CTRL, 0);
 
-	/* enable wake-on-wireless */
+	/* without remote wakeup armed the firmware gets nothing to signal */
+	if (!wake) {
+		dev_info(mt->dev, "%s: radio stopped, wake-on-wireless off\n",
+			 __func__);
+		return 0;
+	}
+
 	err = xone_mt76_set_wow_enable(mt, true);
 	if (err)
 		return err;
@@ -1213,7 +1219,7 @@ int xone_mt76_suspend_radio(struct xone_mt76 *mt)
 	if (err)
 		return err;
 
-	dev_dbg(mt->dev, "%s: suspended\n", __func__);
+	dev_info(mt->dev, "%s: radio stopped, wake-on-wireless on\n", __func__);
 
 	return 0;
 }

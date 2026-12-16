@@ -10,15 +10,15 @@ Causes, from the PC's journal. Two cases end with a dongle that only a replug br
   medusalix/xone, suspended the radio 60 s after the last controller left and counted on wake-on-wireless to resume
   it; the wake never came, so `xone_dongle_resume` never ran.
 - System sleep (boot -2 to -1): PM suspend began on 2026-12-12 at 01:56:52, and the next dongle event is the replug at
-  11:38. This is the player's case.
+  11:38. This is the player's case, traced on 2026-12-16 in `dongle-gone-after-system-sleep.md`.
 
 Fix: this fork moves onto dlundqvist/xone, the maintained xone (now `master`), which:
 - turns USB autosuspend off for the dongle (b165dbc "Disable autosuspend of the dongle", 295a992), which removes the
   idle case by never suspending, not by a resume that now works;
 - restores normal traffic routing after wake-on-wireless (#185) and reinitialises in a `reset_resume` handler (#184),
   for the same "solid light, dead until replug" after system sleep on the same dongle (`045e:02e6`, its issues #156,
-  #162). This is the fix named for the sleep case. It is not proven on the PC yet: the player will sleep and wake
-  it over the coming days and report;
+  #162). This did not cure the sleep case: on 2026-12-16 the dongle never enumerated again after S3, so no driver
+  callback ran (`dongle-gone-after-system-sleep.md`);
 - stops a firmware load that a suspend interrupts (#244).
 
 Dropped: an uncommitted change of 2026-12-10 in `transport/dongle.c` that queued a USB reset when
