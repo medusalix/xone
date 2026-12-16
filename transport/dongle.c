@@ -1292,6 +1292,23 @@ static int xone_dongle_process_buffer(struct xone_dongle *dongle,
 	return err;
 }
 
+/* busy holds only submitted URBs: killing an unsubmitted one never unanchors it */
+static int xone_dongle_submit_urb_in(struct xone_dongle *dongle,
+				     struct urb *urb, gfp_t mem_flags)
+{
+	int err;
+
+	usb_anchor_urb(urb, &dongle->urbs_in_busy);
+
+	err = usb_submit_urb(urb, mem_flags);
+	if (err) {
+		usb_unanchor_urb(urb);
+		usb_anchor_urb(urb, &dongle->urbs_in_idle);
+	}
+
+	return err;
+}
+
 static void xone_dongle_complete_in(struct urb *urb)
 {
 	struct xone_dongle *dongle = urb->context;
@@ -1317,14 +1334,10 @@ static void xone_dongle_complete_in(struct urb *urb)
 
 resubmit:
 	/* can fail during USB device removal */
-	err = usb_submit_urb(urb, GFP_ATOMIC);
-	if (err) {
+	err = xone_dongle_submit_urb_in(dongle, urb, GFP_ATOMIC);
+	if (err)
 		dev_dbg(dongle->mt.dev, "%s: submit failed: %d\n",
 			__func__, err);
-		usb_anchor_urb(urb, &dongle->urbs_in_idle);
-	} else {
-		usb_anchor_urb(urb, &dongle->urbs_in_busy);
-	}
 }
 
 static void xone_dongle_complete_out(struct urb *urb)
@@ -1349,20 +1362,20 @@ static int xone_dongle_init_urbs_in(struct xone_dongle *dongle,
 		if (!urb)
 			return -ENOMEM;
 
-		usb_anchor_urb(urb, &dongle->urbs_in_busy);
-		usb_free_urb(urb);
-
 		buf = usb_alloc_coherent(mt->udev, buf_len,
 					 GFP_KERNEL, &urb->transfer_dma);
-		if (!buf)
+		if (!buf) {
+			usb_free_urb(urb);
 			return -ENOMEM;
+		}
 
 		usb_fill_bulk_urb(urb, mt->udev,
 				  usb_rcvbulkpipe(mt->udev, ep), buf, buf_len,
 				  xone_dongle_complete_in, dongle);
 		urb->transfer_flags |= URB_NO_TRANSFER_DMA_MAP;
 
-		err = usb_submit_urb(urb, GFP_KERNEL);
+		err = xone_dongle_submit_urb_in(dongle, urb, GFP_KERNEL);
+		usb_free_urb(urb);
 		if (err)
 			return err;
 	}
@@ -1771,10 +1784,8 @@ static int xone_dongle_resume(struct usb_interface *intf)
 	msleep(1500);
 
 	while ((urb = usb_get_from_anchor(&dongle->urbs_in_idle))) {
-		usb_anchor_urb(urb, &dongle->urbs_in_busy);
+		err = xone_dongle_submit_urb_in(dongle, urb, GFP_KERNEL);
 		usb_free_urb(urb);
-
-		err = usb_submit_urb(urb, GFP_KERNEL);
 		if (err)
 			return err;
 	}

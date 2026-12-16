@@ -8,3 +8,4 @@ internal/*
 *.mod
 *.mod.c
 *.o.d
+scratch/
