@@ -293,15 +293,26 @@ static int xone_dongle_pairing_handler(struct xone_dongle *dongle, bool enable,
 	enum xone_mt76_led_mode led;
 	int err = 0;
 
+	/*
+	 * Wake the adapter before talking to the chip. Not under pairing_lock:
+	 * suspend takes it to disable pairing, and this can wait for a suspend
+	 * in progress.
+	 */
+	if (enable) {
+		err = usb_autopm_get_interface(to_usb_interface(dongle->mt.dev));
+		if (err)
+			return err;
+	}
+
 	mutex_lock(&dongle->pairing_lock);
 
 	/* pairing is already enabled/disabled */
 	if (dongle->pairing == enable)
-		goto err_unlock;
+		goto err_put;
 
 	err = xone_mt76_set_pairing(&dongle->mt, enable);
 	if (err)
-		goto err_unlock;
+		goto err_put;
 
 	if (enable)
 		led = XONE_MT_LED_BLINK;
@@ -325,16 +336,20 @@ static int xone_dongle_pairing_handler(struct xone_dongle *dongle, bool enable,
 				 msecs_to_jiffies(timeout_secs * 1000));
 		mod_delayed_work(system_percpu_wq, &dongle->pairing_scan_work,
 				 XONE_DONGLE_PAIR_SCAN_INTERVAL);
-		usb_autopm_get_interface(to_usb_interface(dongle->mt.dev));
 	} else {
 		cancel_delayed_work(&dongle->pairing_scan_work);
 		usb_autopm_get_interface(to_usb_interface(dongle->mt.dev));
 	}
 
-err_unlock:
 	mutex_unlock(&dongle->pairing_lock);
 
-	return err;
+	return 0;
+err_put:
+	if (enable)
+		usb_autopm_put_interface(to_usb_interface(dongle->mt.dev));
+ 	mutex_unlock(&dongle->pairing_lock);
+ 
+ 	return err;
 }
 
 static int xone_dongle_toggle_pairing(struct xone_dongle *dongle, bool enable)
@@ -608,11 +623,12 @@ static int xone_dongle_free_client(struct xone_dongle *dongle,
 			err);
 
 	/* turn off LED if all clients have disconnected */
-	if (atomic_dec_and_test(&dongle->client_count) && !dongle->pairing)
-		err = xone_mt76_set_led_mode(&dongle->mt, XONE_MT_LED_OFF);
-
+	if (atomic_dec_and_test(&dongle->client_count)) {
+		if (!dongle->pairing)
+			err = xone_mt76_set_led_mode(&dongle->mt, XONE_MT_LED_OFF);
+		usb_autopm_put_interface(to_usb_interface(dongle->mt.dev));
+	}
 	wake_up(&dongle->disconnect_wait);
-	usb_autopm_put_interface(to_usb_interface(dongle->mt.dev));
 	return err;
 }
 
@@ -776,9 +792,16 @@ static int xone_dongle_add_client(struct xone_dongle *dongle, u8 *addr)
 	dongle->clients[client->wcid - 1] = client;
 	spin_unlock_irqrestore(&dongle->clients_lock, flags);
 
+	/* keep the adapter awake while any client is connected */
+	if (!atomic_read(&dongle->client_count)) {
+		err = usb_autopm_get_interface(to_usb_interface(dongle->mt.dev));
+		if (err)
+			goto err_free_client;
+	}
+
 	err = xone_mt76_associate_client(&dongle->mt, client->wcid, addr);
 	if (err)
-		goto err_free_client;
+		goto err_put;
 
 	atomic_inc(&dongle->client_count);
 
@@ -798,9 +821,11 @@ static int xone_dongle_add_client(struct xone_dongle *dongle, u8 *addr)
 	 */
 	queue_delayed_work(dongle->event_wq, &dongle->handshake_work,
 			   XONE_DONGLE_HANDSHAKE_TIMEOUT);
-	usb_autopm_get_interface(to_usb_interface(dongle->mt.dev));
 	return 0;
 
+err_put:
+	if (!atomic_read(&dongle->client_count))
+		usb_autopm_put_interface(to_usb_interface(dongle->mt.dev));
 err_free_client:
 	spin_lock_irqsave(&dongle->clients_lock, flags);
 	dongle->clients[client->wcid - 1] = NULL;
