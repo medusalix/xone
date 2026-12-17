@@ -338,7 +338,7 @@ static int xone_dongle_pairing_handler(struct xone_dongle *dongle, bool enable,
 				 XONE_DONGLE_PAIR_SCAN_INTERVAL);
 	} else {
 		cancel_delayed_work(&dongle->pairing_scan_work);
-		usb_autopm_get_interface(to_usb_interface(dongle->mt.dev));
+		usb_autopm_put_interface(to_usb_interface(dongle->mt.dev));
 	}
 
 	mutex_unlock(&dongle->pairing_lock);
@@ -348,8 +348,8 @@ err_put:
 	if (enable)
 		usb_autopm_put_interface(to_usb_interface(dongle->mt.dev));
  	mutex_unlock(&dongle->pairing_lock);
- 
- 	return err;
+
+	return err;
 }
 
 static int xone_dongle_toggle_pairing(struct xone_dongle *dongle, bool enable)
@@ -1546,7 +1546,7 @@ static void xone_dongle_fw_load(struct work_struct *work)
 	usb_enable_autosuspend(dongle->mt.udev);
 
 	/*
-	* GK: Unecessary. Proper dongle suspension handles better the strict RX filter 
+	* GK: Unecessary. Proper dongle suspension handles better the strict RX filter
 	* and can allow the reconnection of already paired controllers
 	*/
 	/*
