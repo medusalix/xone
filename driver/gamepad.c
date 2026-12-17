@@ -7,6 +7,7 @@
 #include <linux/uuid.h>
 #include <linux/timer.h>
 #include <linux/version.h>
+#include <linux/workqueue.h>
 
 #include "common.h"
 #include "../auth/auth.h"
@@ -34,6 +35,14 @@ MODULE_PARM_DESC(disable_rumble, "Disable gamepad rumble.");
 
 #define GIP_GP_RUMBLE_DELAY msecs_to_jiffies(10)
 #define GIP_GP_RUMBLE_MAX 100
+
+/* movement smaller than this does not count as activity (stick drift) */
+#define GIP_GP_IDLE_STICK_DELTA 4096
+#define GIP_GP_IDLE_TRIGGER_DELTA 64
+
+static unsigned int idle_timeout;
+module_param(idle_timeout, uint, 0644);
+MODULE_PARM_DESC(idle_timeout, "Power off the gamepad after this many minutes without input, 0 = never");
 
 /* button offset from end of packet */
 #define GIP_GP_BTN_SHARE_OFFSET 18
@@ -153,7 +162,81 @@ struct gip_gamepad {
 	PaddleCapability paddle_support;
 
 	struct gip_gamepad_rumble rumble;
+
+	struct {
+		struct delayed_work work;
+		struct gip_gamepad_pkt_input ref;
+		u8 paddles;
+	} idle;
 };
+
+static void gip_gamepad_idle_touch(struct gip_gamepad *gamepad)
+{
+	unsigned int timeout = READ_ONCE(idle_timeout);
+
+	if (timeout)
+		mod_delayed_work(system_power_efficient_wq, &gamepad->idle.work,
+				 msecs_to_jiffies(timeout * 60 * 1000));
+}
+
+static bool gip_gamepad_idle_delta(__le16 a, __le16 b, bool is_signed,
+				   int limit)
+{
+	int va = is_signed ? (s16)le16_to_cpu(a) : le16_to_cpu(a);
+	int vb = is_signed ? (s16)le16_to_cpu(b) : le16_to_cpu(b);
+
+	return abs(va - vb) > limit;
+}
+
+/* compare against the state at the last activity, not the last packet */
+static bool gip_gamepad_idle_activity(struct gip_gamepad *gamepad,
+				      struct gip_gamepad_pkt_input *pkt)
+{
+	struct gip_gamepad_pkt_input *ref = &gamepad->idle.ref;
+	bool active = pkt->buttons != ref->buttons ||
+		gip_gamepad_idle_delta(pkt->trigger_left, ref->trigger_left,
+				       false, GIP_GP_IDLE_TRIGGER_DELTA) ||
+		gip_gamepad_idle_delta(pkt->trigger_right, ref->trigger_right,
+				       false, GIP_GP_IDLE_TRIGGER_DELTA) ||
+		gip_gamepad_idle_delta(pkt->stick_left_x, ref->stick_left_x,
+				       true, GIP_GP_IDLE_STICK_DELTA) ||
+		gip_gamepad_idle_delta(pkt->stick_left_y, ref->stick_left_y,
+				       true, GIP_GP_IDLE_STICK_DELTA) ||
+		gip_gamepad_idle_delta(pkt->stick_right_x, ref->stick_right_x,
+				       true, GIP_GP_IDLE_STICK_DELTA) ||
+		gip_gamepad_idle_delta(pkt->stick_right_y, ref->stick_right_y,
+				       true, GIP_GP_IDLE_STICK_DELTA);
+
+	if (active)
+		*ref = *pkt;
+
+	return active;
+}
+
+static void gip_gamepad_idle_work(struct work_struct *work)
+{
+	struct gip_gamepad *gamepad = container_of(to_delayed_work(work),
+						   typeof(*gamepad),
+						   idle.work);
+	unsigned int timeout = READ_ONCE(idle_timeout);
+	int err;
+
+	/* turned off while the timer was pending */
+	if (!timeout)
+		return;
+
+	dev_info(&gamepad->client->dev, "%s: idle for %u min, powering off\n",
+		 __func__, timeout);
+
+	err = gip_set_power_mode(gamepad->client, GIP_PWR_OFF);
+	if (err) {
+		dev_err(&gamepad->client->dev, "%s: power off failed: %d\n",
+			__func__, err);
+		/* the point is to save the battery, so try again */
+		mod_delayed_work(system_power_efficient_wq, &gamepad->idle.work,
+				 msecs_to_jiffies(60 * 1000));
+	}
+}
 
 static void gip_gamepad_send_rumble(struct timer_list *timer)
 {
@@ -360,6 +443,8 @@ static int gip_gamepad_op_guide_button(struct gip_client *client, bool down)
 	input_report_key(gamepad->input.dev, BTN_MODE, down);
 	input_sync(gamepad->input.dev);
 
+	gip_gamepad_idle_touch(gamepad);
+
 	return 0;
 }
 
@@ -386,6 +471,12 @@ static int gip_gamepad_op_firmware(struct gip_client *client, void *data,
 	input_report_key(dev, BTN_GRIPL2, pkt->paddles & GIP_GP_BTN_P4);
 
 	input_sync(dev);
+
+	if (pkt->paddles != gamepad->idle.paddles) {
+		gamepad->idle.paddles = pkt->paddles;
+		gip_gamepad_idle_touch(gamepad);
+	}
+
 	return 0;
 }
 
@@ -486,6 +577,10 @@ static int gip_gamepad_op_input(struct gip_client *client, void *data, u32 len)
 	input_report_abs(dev, ABS_HAT0Y, !!(buttons & GIP_GP_BTN_DPAD_D) -
 					 !!(buttons & GIP_GP_BTN_DPAD_U));
 	input_sync(dev);
+
+	if (gip_gamepad_idle_activity(gamepad, pkt))
+		gip_gamepad_idle_touch(gamepad);
+
 	return 0;
 }
 
@@ -499,6 +594,7 @@ static int gip_gamepad_probe(struct gip_client *client)
 		return -ENOMEM;
 
 	gamepad->client = client;
+	INIT_DELAYED_WORK(&gamepad->idle.work, gip_gamepad_idle_work);
 
 	err = gip_set_power_mode(client, GIP_PWR_ON);
 	if (err)
@@ -538,6 +634,7 @@ static int gip_gamepad_probe(struct gip_client *client)
 		return err;
 
 	dev_set_drvdata(&client->dev, gamepad);
+	gip_gamepad_idle_touch(gamepad);
 
 	return 0;
 }
@@ -545,6 +642,8 @@ static int gip_gamepad_probe(struct gip_client *client)
 static void gip_gamepad_remove(struct gip_client *client)
 {
 	struct gip_gamepad *gamepad = dev_get_drvdata(&client->dev);
+
+	cancel_delayed_work_sync(&gamepad->idle.work);
 
 #if LINUX_VERSION_CODE < KERNEL_VERSION(6,15,0)
 	del_timer_sync(&gamepad->rumble.timer);

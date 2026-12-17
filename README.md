@@ -267,6 +267,27 @@ Reload the module or reboot if you changed the GRUB parameter.
 cat /sys/module/xone_gip_gamepad/parameters/disable_rumble
 ```
 
+### Power off idle gamepads ###
+
+You can make gamepads power off after a number of minutes without input with module parameter `idle_timeout`. Default is `0` (never).
+Pressing a button or moving a trigger or stick counts as input; small stick drift does not.
+
+Add line `options xone_gip_gamepad idle_timeout=10` to your modprobe.d folder configuration files.
+
+or
+
+Add `xone_gip_gamepad.idle_timeout=10` to your GRUB command-line parameter.
+
+The value can also be changed at runtime and applies to the next input:
+
+```
+# check the current value
+cat /sys/module/xone_gip_gamepad/parameters/idle_timeout
+
+# change it until the next reboot
+sudo tee /sys/module/xone_gip_gamepad/parameters/idle_timeout <<< 10
+```
+
 ## Troubleshooting
 
 Uninstall the release version and install a debug build of `xone` (see installation guide).
