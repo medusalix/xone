@@ -347,7 +347,7 @@ static int xone_dongle_pairing_handler(struct xone_dongle *dongle, bool enable,
 err_put:
 	if (enable)
 		usb_autopm_put_interface(to_usb_interface(dongle->mt.dev));
- 	mutex_unlock(&dongle->pairing_lock);
+	mutex_unlock(&dongle->pairing_lock);
 
 	return err;
 }
