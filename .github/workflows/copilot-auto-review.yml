@@ -1,0 +1,25 @@
+name: Auto Request Copilot Review
+
+on:
+  pull_request_target:
+    types: [opened, ready_for_review, synchronize]
+
+concurrency:
+  group: copilot-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  request-copilot-review:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    steps:
+      - name: Request Copilot Code Review
+        env:
+          GH_TOKEN: ${{ secrets.COPILOT_REVIEW_PAT }}
+        run: |
+          gh api \
+            --method POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2026-03-10" \
+            "/repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/copilot-code-review" \
+            -f review_effort="lite" || true
