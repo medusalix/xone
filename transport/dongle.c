@@ -323,7 +323,7 @@ static int xone_dongle_pairing_handler(struct xone_dongle *dongle, bool enable,
 
 	err = xone_mt76_set_led_mode(&dongle->mt, led);
 	if (err)
-		goto err_unlock;
+		goto err_put;
 
 	dev_dbg(dongle->mt.dev, "%s: enabled=%d\n", __func__, enable);
 	dongle->pairing = enable;
